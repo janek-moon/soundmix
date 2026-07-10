@@ -11,6 +11,7 @@ final class MixerModel: ObservableObject {
     @Published private(set) var volumes: [String: Double]
     @Published private(set) var mutedApps: Set<String>
     @Published var showPermissionHint = false
+    @Published private(set) var engineErrorMessage: String?
 
     private let engine: any VolumeControlling
     private let monitor: any AudioAppMonitoring
@@ -38,6 +39,9 @@ final class MixerModel: ObservableObject {
         }
         resolvedEngine.onTapCreationSucceeded = { [weak self] in
             self?.showPermissionHint = false
+        }
+        resolvedEngine.onSessionFailure = { [weak self] message in
+            self?.engineErrorMessage = message
         }
         resolvedMonitor.onChange = { [weak self] detected in
             guard let self else { return }
@@ -89,6 +93,10 @@ final class MixerModel: ObservableObject {
         )
         store.save(settings)
         applyGain(for: bundleID)
+    }
+
+    func dismissEngineError() {
+        engineErrorMessage = nil
     }
 
     func openPrivacySettings() {

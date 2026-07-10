@@ -10,6 +10,23 @@ struct SoundPanelView: View {
             if model.showPermissionHint {
                 permissionHint
             }
+            if let message = model.engineErrorMessage {
+                HStack(alignment: .top, spacing: 8) {
+                    Label(message, systemImage: "waveform.badge.exclamationmark")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Spacer(minLength: 4)
+                    Button {
+                        model.dismissEngineError()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                }
+                .padding(8)
+                .background(.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+            }
             if model.apps.isEmpty {
                 Text("No apps are using audio")
                     .foregroundStyle(.secondary)

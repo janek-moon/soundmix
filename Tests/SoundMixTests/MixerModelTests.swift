@@ -5,6 +5,7 @@ import XCTest
 private final class FakeVolumeEngine: VolumeControlling {
     var onTapCreationFailed: (() -> Void)?
     var onTapCreationSucceeded: (() -> Void)?
+    var onSessionFailure: ((String) -> Void)?
     private(set) var gains: [(Float, String)] = []
     private(set) var reconcileCount = 0
 
@@ -14,6 +15,10 @@ private final class FakeVolumeEngine: VolumeControlling {
 
     func reconcile() {
         reconcileCount += 1
+    }
+
+    func fail(with message: String) {
+        onSessionFailure?(message)
     }
 }
 
@@ -100,5 +105,20 @@ final class MixerModelTests: XCTestCase {
 
         XCTAssertEqual(model.volume(for: bundleID), 1.0)
         XCTAssertEqual(engine.gains.map(\.0), [1.0, 0.0, 1.0])
+    }
+
+    func testEngineFailureIsPresentedAndDismissible() {
+        let engine = FakeVolumeEngine()
+        let model = MixerModel(
+            engine: engine,
+            monitor: FakeAudioMonitor(),
+            store: FakeVolumeStore()
+        )
+
+        engine.fail(with: "Original audio was restored.")
+
+        XCTAssertEqual(model.engineErrorMessage, "Original audio was restored.")
+        model.dismissEngineError()
+        XCTAssertNil(model.engineErrorMessage)
     }
 }

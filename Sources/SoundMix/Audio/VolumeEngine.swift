@@ -11,6 +11,7 @@ import OSLog
 protocol VolumeControlling: AnyObject {
     var onTapCreationFailed: (() -> Void)? { get set }
     var onTapCreationSucceeded: (() -> Void)? { get set }
+    var onSessionFailure: ((String) -> Void)? { get set }
     func setGain(_ gain: Float, for bundleID: String)
     func reconcile()
 }
@@ -50,6 +51,11 @@ final class VolumeEngine: VolumeControlling {
     /// Invoked when a process tap is created successfully, so the UI can clear
     /// a previously shown permission hint once access is granted.
     var onTapCreationSucceeded: (() -> Void)?
+
+    /// Invoked after a session failed AND fail-open cleanup completed — the
+    /// tapped source is already back on its native path when this fires. The
+    /// UI shows the message as a non-blocking, dismissible banner.
+    var onSessionFailure: ((String) -> Void)?
 
     private let catalog: any AudioProcessCataloging = SystemAudioProcessCatalog()
     private var sessions: [String: Session] = [:]
@@ -96,6 +102,7 @@ final class VolumeEngine: VolumeControlling {
             logger.error(
                 "Tap failed for \(bundleID, privacy: .public): \(String(describing: error))"
             )
+            onSessionFailure?("Could not adjust \(bundleID). Its original audio path was restored.")
         }
     }
 
@@ -120,6 +127,9 @@ final class VolumeEngine: VolumeControlling {
                 } catch {
                     logger.error(
                         "Membership rebuild failed for \(bundleID, privacy: .public): \(String(describing: error))"
+                    )
+                    onSessionFailure?(
+                        "Could not adjust \(bundleID). Its original audio path was restored."
                     )
                 }
             }
@@ -277,6 +287,9 @@ final class VolumeEngine: VolumeControlling {
             } catch {
                 logger.error(
                     "Rebuild failed for \(bundleID, privacy: .public): \(String(describing: error))"
+                )
+                onSessionFailure?(
+                    "Could not adjust \(bundleID). Its original audio path was restored."
                 )
             }
         }
