@@ -6,10 +6,18 @@ let package = Package(
     platforms: [
         .macOS("14.4"),
     ],
+    products: [
+        .executable(name: "SoundMix", targets: ["SoundMix"]),
+    ],
     targets: [
         .executableTarget(
             name: "SoundMix",
             path: "Sources/SoundMix"
+        ),
+        .testTarget(
+            name: "SoundMixTests",
+            dependencies: ["SoundMix"],
+            path: "Tests/SoundMixTests"
         ),
     ]
 )
