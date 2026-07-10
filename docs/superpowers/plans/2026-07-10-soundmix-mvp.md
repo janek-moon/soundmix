@@ -67,7 +67,7 @@
 - Create: `Sources/SoundMix/AppVolumeStore.swift`
 - Create: `Tests/SoundMixTests/AppVolumeStoreTests.swift`
 
-- [ ] **Step 1: Add the test target to `Package.swift`**
+- [x] **Step 1: Add the test target to `Package.swift`**
 
 Replace the package declaration with:
 
@@ -94,7 +94,7 @@ let package = Package(
 )
 ```
 
-- [ ] **Step 2: Write failing persistence tests**
+- [x] **Step 2: Write failing persistence tests**
 
 Create `Tests/SoundMixTests/AppVolumeStoreTests.swift`:
 
@@ -161,7 +161,7 @@ final class AppVolumeStoreTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 3: Run the tests and confirm the new types are missing**
+- [x] **Step 3: Run the tests and confirm the new types are missing**
 
 Run:
 
@@ -171,7 +171,7 @@ swift test --filter AppVolumeStoreTests
 
 Expected: FAIL to compile because `AppVolumeStore` and `AppVolumeSettings` do not exist.
 
-- [ ] **Step 4: Implement the settings value and versioned store**
+- [x] **Step 4: Implement the settings value and versioned store**
 
 Create `Sources/SoundMix/AppVolumeStore.swift`:
 
@@ -245,7 +245,7 @@ final class AppVolumeStore: AppVolumeStoring {
 }
 ```
 
-- [ ] **Step 5: Run the focused and complete tests**
+- [x] **Step 5: Run the focused and complete tests**
 
 Run:
 
@@ -256,7 +256,7 @@ swift test
 
 Expected: both commands PASS with 4 tests.
 
-- [ ] **Step 6: Commit with Lore trailers**
+- [x] **Step 6: Commit with Lore trailers**
 
 ```bash
 git add Package.swift Sources/SoundMix/AppVolumeStore.swift Tests/SoundMixTests/AppVolumeStoreTests.swift
@@ -273,7 +273,7 @@ git commit -m 'Keep app volume choices across launches' -m $'Constraint: Persist
 - Modify: `Sources/SoundMix/MixerModel.swift:7-76`
 - Create: `Tests/SoundMixTests/MixerModelTests.swift`
 
-- [ ] **Step 1: Write failing model tests with fake dependencies**
+- [x] **Step 1: Write failing model tests with fake dependencies**
 
 Create `Tests/SoundMixTests/MixerModelTests.swift`:
 
@@ -384,7 +384,7 @@ final class MixerModelTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run the tests and confirm dependency protocols/initializer are missing**
+- [x] **Step 2: Run the tests and confirm dependency protocols/initializer are missing**
 
 Run:
 
@@ -394,7 +394,7 @@ swift test --filter MixerModelTests
 
 Expected: FAIL to compile because `VolumeControlling`, `AudioAppMonitoring`, and the injectable `MixerModel` initializer do not exist.
 
-- [ ] **Step 3: Add narrow engine and monitor protocols**
+- [x] **Step 3: Add narrow engine and monitor protocols**
 
 Add before `VolumeEngine` in `Sources/SoundMix/Audio/VolumeEngine.swift`:
 
@@ -430,7 +430,7 @@ Change the class declaration to:
 final class AppAudioMonitor: AudioAppMonitoring {
 ```
 
-- [ ] **Step 4: Replace `MixerModel` state wiring with injected, persisted state**
+- [x] **Step 4: Replace `MixerModel` state wiring with injected, persisted state**
 
 Use these stored properties and initializer in `Sources/SoundMix/MixerModel.swift`:
 
@@ -531,7 +531,7 @@ final class MixerModel: ObservableObject {
 }
 ```
 
-- [ ] **Step 5: Run model and full tests**
+- [x] **Step 5: Run model and full tests**
 
 Run:
 
@@ -542,7 +542,7 @@ swift test
 
 Expected: PASS with 7 total tests.
 
-- [ ] **Step 6: Commit with Lore trailers**
+- [x] **Step 6: Commit with Lore trailers**
 
 ```bash
 git add Sources/SoundMix/AppAudioMonitor.swift Sources/SoundMix/Audio/VolumeEngine.swift Sources/SoundMix/MixerModel.swift Tests/SoundMixTests/MixerModelTests.swift
@@ -559,7 +559,7 @@ git commit -m 'Make saved volume state drive the live mixer' -m $'Constraint: Re
 - Modify: `Sources/SoundMix/AppAudioMonitor.swift:91-132`
 - Modify: `Sources/SoundMix/Audio/VolumeEngine.swift:13-143`
 
-- [ ] **Step 1: Write failing pure bundle-matching tests**
+- [x] **Step 1: Write failing pure bundle-matching tests**
 
 Create `Tests/SoundMixTests/BundleIDMatcherTests.swift`:
 
@@ -627,7 +627,7 @@ final class BundleIDMatcherTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run the test and confirm `BundleIDMatcher` is missing**
+- [x] **Step 2: Run the test and confirm `BundleIDMatcher` is missing**
 
 Run:
 
@@ -637,7 +637,7 @@ swift test --filter BundleIDMatcherTests
 
 Expected: FAIL to compile because `BundleIDMatcher` does not exist.
 
-- [ ] **Step 3: Implement the pure matcher**
+- [x] **Step 3: Implement the pure matcher**
 
 Create `Sources/SoundMix/BundleIDMatcher.swift`:
 
@@ -707,7 +707,7 @@ struct SessionMembershipPlanner {
 }
 ```
 
-- [ ] **Step 4: Use the matcher in app discovery**
+- [x] **Step 4: Use the matcher in app discovery**
 
 Replace both `Self.owns` calls in `AppAudioMonitor.refresh()` with:
 
@@ -723,7 +723,7 @@ isPlaying: BundleIDMatcher.ownsAny(bundleIdentifier, in: playingBundleIDs)
 
 Delete the private `owns` method at `AppAudioMonitor.swift:127-133`.
 
-- [ ] **Step 5: Track and reconcile exact tapped process membership**
+- [x] **Step 5: Track and reconcile exact tapped process membership**
 
 Add `processObjectIDs` to `VolumeEngine.Session`:
 
@@ -802,7 +802,7 @@ Change `startSession` to accept `processObjectIDs: Set<AudioObjectID>`, construc
 
 In `rebuildAll()`, recompute the current set before each call to `startSession`; skip bundle IDs with no current process IDs.
 
-- [ ] **Step 6: Run the focused and complete tests**
+- [x] **Step 6: Run the focused and complete tests**
 
 Run:
 
@@ -813,7 +813,7 @@ swift test
 
 Expected: PASS with 10 total tests, including reconciliation decisions driven by the fake process catalog.
 
-- [ ] **Step 7: Commit with Lore trailers**
+- [x] **Step 7: Commit with Lore trailers**
 
 ```bash
 git add Sources/SoundMix/BundleIDMatcher.swift Sources/SoundMix/AppAudioMonitor.swift Sources/SoundMix/Audio/VolumeEngine.swift Tests/SoundMixTests/BundleIDMatcherTests.swift
@@ -829,7 +829,7 @@ git commit -m 'Keep browser volume attached as helper processes change' -m $'Con
 - Create: `Tests/SoundMixTests/AudioSampleMathTests.swift`
 - Modify: `Sources/SoundMix/Audio/HALOutputUnit.swift:50-142`
 
-- [ ] **Step 1: Write failing DSP tests**
+- [x] **Step 1: Write failing DSP tests**
 
 Create `Tests/SoundMixTests/AudioSampleMathTests.swift`:
 
@@ -876,7 +876,7 @@ final class AudioSampleMathTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run the test and confirm the pure functions are missing**
+- [x] **Step 2: Run the test and confirm the pure functions are missing**
 
 Run:
 
@@ -886,7 +886,7 @@ swift test --filter AudioSampleMathTests
 
 Expected: FAIL to compile because the sample-math functions and `RenderReadiness` do not exist.
 
-- [ ] **Step 3: Implement the tested render helpers**
+- [x] **Step 3: Implement the tested render helpers**
 
 Create `Sources/SoundMix/Audio/AudioSampleMath.swift`:
 
@@ -946,7 +946,7 @@ func clampAudioSample(_ value: Float) -> Float {
 }
 ```
 
-- [ ] **Step 4: Replace inline private math in the render callback**
+- [x] **Step 4: Replace inline private math in the render callback**
 
 Delete the private `catmullRom` function from `HALOutputUnit.swift`.
 
@@ -979,7 +979,7 @@ let lg = clampAudioSample(l * gain)
 let rg = clampAudioSample(r * gain)
 ```
 
-- [ ] **Step 5: Run focused, complete, and release builds**
+- [x] **Step 5: Run focused, complete, and release builds**
 
 Run:
 
@@ -991,7 +991,7 @@ swift build -c release --arch arm64 --arch x86_64
 
 Expected: all 15 tests PASS and the universal release build succeeds.
 
-- [ ] **Step 6: Commit with Lore trailers**
+- [x] **Step 6: Commit with Lore trailers**
 
 ```bash
 git add Sources/SoundMix/Audio/AudioSampleMath.swift Sources/SoundMix/Audio/HALOutputUnit.swift Tests/SoundMixTests/AudioSampleMathTests.swift
@@ -1006,7 +1006,7 @@ git commit -m 'Bound render output with tested sample math' -m $'Constraint: Rea
 - Create: `Tests/SoundMixTests/AudioRingBufferTests.swift`
 - Verify without changing: `Sources/SoundMix/Audio/AudioRingBuffer.swift:1-86`
 
-- [ ] **Step 1: Add ring-buffer characterization tests**
+- [x] **Step 1: Add ring-buffer characterization tests**
 
 Create `Tests/SoundMixTests/AudioRingBufferTests.swift`:
 
@@ -1081,7 +1081,7 @@ final class AudioRingBufferTests: XCTestCase {
 }
 ```
 
-- [ ] **Step 2: Run the characterization tests**
+- [x] **Step 2: Run the characterization tests**
 
 Run:
 
@@ -1091,7 +1091,7 @@ swift test --filter AudioRingBufferTests
 
 Expected: PASS with 3 tests. If a test fails, stop and diagnose the existing real-time invariant before changing production code.
 
-- [ ] **Step 3: Run the complete suite**
+- [x] **Step 3: Run the complete suite**
 
 Run:
 
@@ -1101,7 +1101,7 @@ swift test
 
 Expected: PASS with 18 total tests.
 
-- [ ] **Step 4: Commit the behavior lock**
+- [x] **Step 4: Commit the behavior lock**
 
 ```bash
 git add Tests/SoundMixTests/AudioRingBufferTests.swift
@@ -1118,7 +1118,7 @@ git commit -m 'Lock the ring-buffer real-time invariants' -m $'Constraint: Exist
 - Modify: `Sources/SoundMix/SoundPanelView.swift:8-52`
 - Modify: `Tests/SoundMixTests/MixerModelTests.swift`
 
-- [ ] **Step 1: Extend the fake engine and write a failing presentation test**
+- [x] **Step 1: Extend the fake engine and write a failing presentation test**
 
 Add to `FakeVolumeEngine` in `MixerModelTests.swift`:
 
@@ -1149,7 +1149,7 @@ func testEngineFailureIsPresentedAndDismissible() {
 }
 ```
 
-- [ ] **Step 2: Run the test and confirm the failure callback/UI state is missing**
+- [x] **Step 2: Run the test and confirm the failure callback/UI state is missing**
 
 Run:
 
@@ -1159,7 +1159,7 @@ swift test --filter MixerModelTests/testEngineFailureIsPresentedAndDismissible
 
 Expected: FAIL to compile because `onSessionFailure`, `engineErrorMessage`, and `dismissEngineError()` do not exist.
 
-- [ ] **Step 3: Add the engine failure callback and invoke it after fail-open cleanup**
+- [x] **Step 3: Add the engine failure callback and invoke it after fail-open cleanup**
 
 Add to `VolumeControlling` and `VolumeEngine`:
 
@@ -1175,7 +1175,7 @@ onSessionFailure?("Could not adjust \(bundleID). Its original audio path was res
 
 Call the same callback after membership-rebuild and device/wake-rebuild failures. Do not call it until `teardown` or partial-construction cleanup has completed.
 
-- [ ] **Step 4: Store and dismiss the non-blocking message in `MixerModel`**
+- [x] **Step 4: Store and dismiss the non-blocking message in `MixerModel`**
 
 Add:
 
@@ -1199,7 +1199,7 @@ func dismissEngineError() {
 }
 ```
 
-- [ ] **Step 5: Render a dismissible error banner**
+- [x] **Step 5: Render a dismissible error banner**
 
 Immediately after the permission hint in `SoundPanelView.body`, add:
 
@@ -1223,7 +1223,7 @@ if let message = model.engineErrorMessage {
 }
 ```
 
-- [ ] **Step 6: Run model, full, and release checks**
+- [x] **Step 6: Run model, full, and release checks**
 
 Run:
 
@@ -1235,7 +1235,7 @@ swift build -c release --arch arm64 --arch x86_64
 
 Expected: all commands PASS with 19 total tests.
 
-- [ ] **Step 7: Commit with Lore trailers**
+- [x] **Step 7: Commit with Lore trailers**
 
 ```bash
 git add Sources/SoundMix/Audio/VolumeEngine.swift Sources/SoundMix/MixerModel.swift Sources/SoundMix/SoundPanelView.swift Tests/SoundMixTests/MixerModelTests.swift
@@ -1253,7 +1253,7 @@ git commit -m 'Explain audio recovery when a session fails' -m $'Constraint: Err
 - Create: `Tests/Packaging/package_release_test.sh`
 - Create: `Tests/Packaging/local_cask_install_test.sh`
 
-- [ ] **Step 1: Write the failing packaging test**
+- [x] **Step 1: Write the failing packaging test**
 
 Create executable `Tests/Packaging/package_release_test.sh`:
 
@@ -1287,7 +1287,7 @@ DIST_DIR="$TMP/dist" "$ROOT/scripts/package-release.sh" 0.1.0 "$FAKE_APP"
 cmp "$TMP/first.zip" "$TMP/dist/SoundMix-0.1.0.zip"
 ```
 
-- [ ] **Step 2: Run the packaging test and universal-app assertion**
+- [x] **Step 2: Run the packaging test and universal-app assertion**
 
 Run:
 
@@ -1299,7 +1299,7 @@ lipo -archs build/SoundMix.app/Contents/MacOS/SoundMix | rg 'arm64.*x86_64|x86_6
 
 Expected: the packaging test FAILS because `scripts/package-release.sh` is absent, and the architecture assertion FAILS because the current `build.sh` copies the native-only binary.
 
-- [ ] **Step 3: Replace `build.sh` with a universal, versioned bundle build**
+- [x] **Step 3: Replace `build.sh` with a universal, versioned bundle build**
 
 Use:
 
@@ -1333,7 +1333,7 @@ echo "Built $APP ($VERSION, build $BUILD_NUMBER)"
 echo "Run with: open $APP"
 ```
 
-- [ ] **Step 4: Implement release archive, checksum, and Cask generation**
+- [x] **Step 4: Implement release archive, checksum, and Cask generation**
 
 Create executable `scripts/package-release.sh`:
 
@@ -1388,7 +1388,7 @@ echo "Created $ARCHIVE.sha256"
 echo "Created $CASK"
 ```
 
-- [ ] **Step 5: Ignore generated artifacts and make scripts executable**
+- [x] **Step 5: Ignore generated artifacts and make scripts executable**
 
 Append to `.gitignore`:
 
@@ -1404,7 +1404,7 @@ Run:
 chmod +x scripts/package-release.sh Tests/Packaging/package_release_test.sh Tests/Packaging/local_cask_install_test.sh
 ```
 
-- [ ] **Step 6: Run packaging and bundle verification**
+- [x] **Step 6: Run packaging and bundle verification**
 
 Run:
 
@@ -1421,7 +1421,7 @@ HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" brew st
 
 Expected: package test PASS; app signature and plist PASS; `lipo` reports both `arm64` and `x86_64`; Cask style PASS.
 
-- [ ] **Step 7: Add and run an isolated local-tap lifecycle test**
+- [x] **Step 7: Add and run an isolated local-tap lifecycle test**
 
 Create executable `Tests/Packaging/local_cask_install_test.sh`. It uses a unique temporary tap and `--appdir`, so it never replaces an existing `/Applications/SoundMix.app`:
 
@@ -1476,7 +1476,7 @@ HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
 
 Expected: strict audit, install, local version upgrade, reinstall, uninstall, and tap cleanup all succeed without touching `/Applications`. Do not publish a GitHub tap or release until valid GitHub authentication and explicit external-publication authority are available.
 
-- [ ] **Step 8: Commit with Lore trailers**
+- [x] **Step 8: Commit with Lore trailers**
 
 ```bash
 git add .gitignore build.sh scripts/package-release.sh Tests/Packaging/package_release_test.sh Tests/Packaging/local_cask_install_test.sh
@@ -1492,7 +1492,7 @@ git commit -m 'Make the MVP installable as one universal app' -m $'Constraint: I
 - Modify: `build.sh`
 - Create: `THIRD_PARTY_NOTICES.md`
 
-- [ ] **Step 1: Update README build, install, privacy, and limitations**
+- [x] **Step 1: Update README build, install, privacy, and limitations**
 
 Merge these exact user-facing facts into the current README. Preserve the user-authored usage instructions, source-coverage table, Core Audio explanation, and credits already present at baseline `fc22b3d`:
 
@@ -1526,7 +1526,7 @@ SoundMix는 시스템 오디오 녹음 권한을 사용하지만 오디오를 �
 
 Remove the obsolete statement that volume resets on relaunch.
 
-- [ ] **Step 2: Add exact third-party notices**
+- [x] **Step 2: Add exact third-party notices**
 
 Create `THIRD_PARTY_NOTICES.md`:
 
@@ -1557,7 +1557,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-- [ ] **Step 3: Embed license and third-party notices in the app bundle**
+- [x] **Step 3: Embed license and third-party notices in the app bundle**
 
 After the existing `LICENSE.txt` copy in `build.sh`, add:
 
@@ -1567,7 +1567,7 @@ cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
 The release ZIP contains the app bundle, so this places both required notices inside every binary artifact.
 
-- [ ] **Step 4: Verify documentation and bundle-resource consistency**
+- [x] **Step 4: Verify documentation and bundle-resource consistency**
 
 Run:
 
@@ -1581,7 +1581,7 @@ test -f build/SoundMix.app/Contents/Resources/THIRD_PARTY_NOTICES.md
 
 Expected: the first command finds every required topic; the obsolete-copy search returns no matches; the universal app rebuild succeeds with both notices embedded.
 
-- [ ] **Step 5: Commit with Lore trailers**
+- [x] **Step 5: Commit with Lore trailers**
 
 ```bash
 git add README.md THIRD_PARTY_NOTICES.md build.sh
@@ -1596,7 +1596,7 @@ git commit -m 'Set honest expectations for installing and using SoundMix' -m $'C
 - Verify: all tracked source, test, script, bundle, and Cask files
 - Modify only if a verification failure identifies a concrete defect
 
-- [ ] **Step 1: Run all automated tests and builds from a clean checkout state**
+- [x] **Step 1: Run all automated tests and builds from a clean checkout state**
 
 Run:
 
@@ -1613,7 +1613,7 @@ HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
 
 Expected: every command exits 0.
 
-- [ ] **Step 2: Validate the produced app and archive**
+- [x] **Step 2: Validate the produced app and archive**
 
 Run:
 
@@ -1634,7 +1634,7 @@ trap - EXIT
 
 Expected: signature and plist PASS, both architectures are present, checksum PASS, and the archive extracts to one app bundle containing both license resources.
 
-- [ ] **Step 3: Launch and verify fail-open behavior**
+- [ ] **Step 3: Launch and verify fail-open behavior** *(manual — left for the human operator; see Execution Notes)*
 
 Run:
 
@@ -1656,7 +1656,7 @@ Then verify on the local Mac:
 10. Sleep and wake with a session active; confirm the session rebuilds or fails open with a visible error.
 11. Deny permission on a fresh TCC state when practical; confirm the source remains audible and the Privacy & Security action appears. Grant permission and confirm the next adjustment succeeds.
 
-- [ ] **Step 4: Verify Homebrew install lifecycle**
+- [x] **Step 4: Verify Homebrew install lifecycle**
 
 Run the isolated lifecycle test from Task 7 again against the final archive:
 
@@ -1667,7 +1667,7 @@ HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
 
 Expected: strict audit, install, upgrade, reinstall, uninstall, and tap cleanup succeed. Gatekeeper/TCC warnings may appear when launching the ad-hoc-signed app outside this isolated lifecycle check; record them as the documented limitation, not as a silent test pass.
 
-- [ ] **Step 5: Confirm repository completion state**
+- [x] **Step 5: Confirm repository completion state**
 
 Run:
 
@@ -1677,6 +1677,15 @@ git log --oneline --decorate -10
 ```
 
 Expected: no unintended tracked changes; each task has a focused Lore commit. If verification required a fix, commit that fix with a reason, exact validation, and any remaining untested device class in Lore trailers.
+
+## Execution Notes (2026-07-10)
+
+- Executed on `master`, commits `ed8c0e8..f55184c`, on top of baseline `3ed1d30` (+ README commit `fc22b3d`). Plan revisions and three packaging/bundle assets (`package_release_test.sh` hardening, `local_cask_install_test.sh`, `build_bundle_test.sh`, `build.sh` notice embedding, cask `#{version}` url) were contributed live by the planning session and folded into the task commits.
+- **Plan gap filled:** Task 3's tests reference `SessionMembershipPlanner` and `AudioProcessCataloging`, which no implementation step defined. Both live in `Sources/SoundMix/BundleIDMatcher.swift` following the API the tests specify; `VolumeEngine.reconcile()` consumes the planner through a live `SystemAudioProcessCatalog`.
+- **Archive format deviation:** `ditto -c -k` embeds access times, so repeated runs produced different bytes and failed the determinism check; switched to `zip -rqX`.
+- **Cask style:** `brew style` autocorrect requires `depends_on macos: :sonoma` (symbol form) and a platform-free `desc`; empirically verified on macOS 26 that the symbol form still allows newer macOS installs.
+- **Extra fix beyond plan scope:** duplicate rows for multiple instances of the same app (user-reported) collapsed to one row in `AppAudioMonitor` (commit `63384d0`).
+- **Task 9 Step 3 (manual audio matrix) remains for the human operator** — automated coverage ends at unit (19 green, warnings-as-errors), packaging (determinism + brew style), bundle-content, signature (`--deep --strict`), universal-arch, checksum, isolated cask lifecycle (audit --strict / install --require-sha / upgrade / reinstall / uninstall / untap), and a 3-second launch smoke test.
 
 ## Stop Condition
 
