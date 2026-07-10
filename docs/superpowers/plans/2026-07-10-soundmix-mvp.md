@@ -1415,6 +1415,7 @@ VERSION=0.1.0 BUILD_NUMBER=1 ./build.sh
 codesign --verify --deep --strict --verbose=2 build/SoundMix.app
 plutil -lint build/SoundMix.app/Contents/Info.plist
 lipo -archs build/SoundMix.app/Contents/MacOS/SoundMix
+mkdir -p .homebrew-cache .homebrew-tmp
 HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" brew style --cask dist/Casks/soundmix.rb
 ```
 
@@ -1487,14 +1488,15 @@ git commit -m 'Make the MVP installable as one universal app' -m $'Constraint: I
 ### Task 8: Align documentation and third-party notices with the delivered MVP
 
 **Files:**
-- Modify: `README.md:14-37`
+- Modify: `README.md`
+- Modify: `build.sh`
 - Create: `THIRD_PARTY_NOTICES.md`
 
 - [ ] **Step 1: Update README build, install, privacy, and limitations**
 
-Document these exact user-facing facts:
+Merge these exact user-facing facts into the current README. Preserve the user-authored usage instructions, source-coverage table, Core Audio explanation, and credits already present at baseline `fc22b3d`:
 
-```markdown
+````markdown
 ## 빌드 및 설치
 
 ```bash
@@ -1504,7 +1506,9 @@ open build/SoundMix.app
 ./scripts/package-release.sh 0.1.0
 ```
 
-`build/SoundMix.app`은 arm64와 x86_64를 모두 포함한다. 로컬 Homebrew tap에서는 생성된 `dist/Casks/soundmix.rb`를 설치할 수 있다. 원격 `brew install --cask <owner>/tap/soundmix` 배포는 GitHub Release와 인증된 tap 저장소를 만든 뒤 활성화한다.
+`build/SoundMix.app`은 arm64와 x86_64를 모두 포함한다. 로컬 Homebrew tap에서는 생성된 `dist/Casks/soundmix.rb`를 설치할 수 있다. 원격 `brew install --cask janek-moon/soundmix/soundmix` 배포는 GitHub Release와 인증된 `janek-moon/homebrew-soundmix` 저장소를 만든 뒤 활성화한다.
+
+앱 번들 ID별 음량과 음소거 설정은 `UserDefaults`에 저장되며, 앱 또는 SoundMix를 다시 실행하면 복원된다.
 
 ## 개인정보 보호
 
@@ -1518,7 +1522,7 @@ SoundMix는 시스템 오디오 녹음 권한을 사용하지만 오디오를 �
 - 출력 장치 변경과 절전 복귀 시 활성 세션을 재구성하므로 짧은 끊김이 발생할 수 있다.
 - 브라우저의 렌더러·헬퍼는 하나의 앱 행으로 묶인다.
 - 100% 초과 증폭, EQ, 앱별 출력 장치 선택은 제공하지 않는다.
-```
+````
 
 Remove the obsolete statement that volume resets on relaunch.
 
@@ -1553,22 +1557,35 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-- [ ] **Step 3: Verify documentation consistency**
+- [ ] **Step 3: Embed license and third-party notices in the app bundle**
+
+After the existing `LICENSE.txt` copy in `build.sh`, add:
+
+```bash
+cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+```
+
+The release ZIP contains the app bundle, so this places both required notices inside every binary artifact.
+
+- [ ] **Step 4: Verify documentation and bundle-resource consistency**
 
 Run:
 
 ```bash
 rg -n '14\.4|Homebrew|ad-hoc|UserDefaults|AudioCap|Fabar' README.md THIRD_PARTY_NOTICES.md docs/superpowers/specs/2026-07-10-soundmix-mvp-design.md
 rg -n '영속화 미구현|볼륨은 앱 재시작 시 초기화' README.md
+VERSION=0.1.0 BUILD_NUMBER=1 ./build.sh
+test -f build/SoundMix.app/Contents/Resources/LICENSE.txt
+test -f build/SoundMix.app/Contents/Resources/THIRD_PARTY_NOTICES.md
 ```
 
-Expected: the first command finds every required topic; the second command returns no matches.
+Expected: the first command finds every required topic; the obsolete-copy search returns no matches; the universal app rebuild succeeds with both notices embedded.
 
-- [ ] **Step 4: Commit with Lore trailers**
+- [ ] **Step 5: Commit with Lore trailers**
 
 ```bash
-git add README.md THIRD_PARTY_NOTICES.md
-git commit -m 'Set honest expectations for installing and using SoundMix' -m $'Constraint: The first Cask is ad-hoc signed and locally distributed\nRejected: Hiding Gatekeeper and TCC caveats | users need accurate installation expectations\nConfidence: high\nScope-risk: narrow\nDirective: Keep third-party notices with every binary distribution\nTested: documentation consistency scans'
+git add README.md THIRD_PARTY_NOTICES.md build.sh
+git commit -m 'Set honest expectations for installing and using SoundMix' -m $'Constraint: The first Cask is ad-hoc signed and locally distributed\nRejected: Hiding Gatekeeper and TCC caveats | users need accurate installation expectations\nConfidence: high\nScope-risk: narrow\nDirective: Keep third-party notices with every binary distribution\nTested: documentation consistency scans; universal app contains both license resources'
 ```
 
 ---
@@ -1584,11 +1601,14 @@ git commit -m 'Set honest expectations for installing and using SoundMix' -m $'C
 Run:
 
 ```bash
-swift test
-swift build -c release --arch arm64 --arch x86_64
+swift test -Xswiftc -warnings-as-errors
+swift build -c release --arch arm64 --arch x86_64 -Xswiftc -warnings-as-errors
 VERSION=0.1.0 BUILD_NUMBER=1 ./build.sh
 bash Tests/Packaging/package_release_test.sh
 ./scripts/package-release.sh 0.1.0
+mkdir -p .homebrew-cache .homebrew-tmp
+HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
+    brew style --cask dist/Casks/soundmix.rb
 ```
 
 Expected: every command exits 0.
@@ -1602,11 +1622,17 @@ codesign --verify --deep --strict --verbose=2 build/SoundMix.app
 plutil -lint build/SoundMix.app/Contents/Info.plist
 lipo -archs build/SoundMix.app/Contents/MacOS/SoundMix
 (cd dist && shasum -a 256 -c SoundMix-0.1.0.zip.sha256)
-ditto -x -k dist/SoundMix-0.1.0.zip /tmp/soundmix-release-check
-test -d /tmp/soundmix-release-check/SoundMix.app
+RELEASE_CHECK="$(mktemp -d)"
+trap 'rm -rf "$RELEASE_CHECK"' EXIT
+ditto -x -k dist/SoundMix-0.1.0.zip "$RELEASE_CHECK"
+test -d "$RELEASE_CHECK/SoundMix.app"
+test -f "$RELEASE_CHECK/SoundMix.app/Contents/Resources/LICENSE.txt"
+test -f "$RELEASE_CHECK/SoundMix.app/Contents/Resources/THIRD_PARTY_NOTICES.md"
+rm -rf "$RELEASE_CHECK"
+trap - EXIT
 ```
 
-Expected: signature and plist PASS, both architectures are present, checksum PASS, and the archive extracts to one app bundle.
+Expected: signature and plist PASS, both architectures are present, checksum PASS, and the archive extracts to one app bundle containing both license resources.
 
 - [ ] **Step 3: Launch and verify fail-open behavior**
 
@@ -1624,22 +1650,22 @@ Then verify on the local Mac:
 4. Mute/unmute the browser; confirm Music remains audible.
 5. Return Music to 100%; confirm no second native/tap path switch occurs.
 6. Quit the browser while muted; confirm its session disappears without affecting Music.
-7. Quit SoundMix while Music is attenuated; confirm Music immediately returns to native volume.
+7. Quit and then force-quit SoundMix while Music is attenuated; confirm Music immediately returns to native volume in both cases.
 8. Relaunch SoundMix; confirm stored volume and mute settings are shown and reapplied when each app becomes available.
-9. Switch between built-in and one available external/Bluetooth output; confirm either session recovery or an error banner with native audio restored.
-10. Deny permission on a fresh TCC state when practical; confirm the source remains audible and the Privacy & Security action appears.
+9. Switch among built-in and each available USB, Bluetooth, or multi-output device; confirm either session recovery or an error banner with native audio restored.
+10. Sleep and wake with a session active; confirm the session rebuilds or fails open with a visible error.
+11. Deny permission on a fresh TCC state when practical; confirm the source remains audible and the Privacy & Security action appears. Grant permission and confirm the next adjustment succeeds.
 
 - [ ] **Step 4: Verify Homebrew install lifecycle**
 
-Using the isolated local tap from Task 7, run:
+Run the isolated lifecycle test from Task 7 again against the final archive:
 
 ```bash
-brew install --cask janek-moon/soundmix-local/soundmix
-open /Applications/SoundMix.app
-brew uninstall --cask janek-moon/soundmix-local/soundmix
+HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
+    bash Tests/Packaging/local_cask_install_test.sh
 ```
 
-Expected: install, launch, and uninstall succeed. Gatekeeper/TCC warnings may appear because the MVP is ad-hoc signed; record them as the documented limitation, not as a silent test pass.
+Expected: strict audit, install, upgrade, reinstall, uninstall, and tap cleanup succeed. Gatekeeper/TCC warnings may appear when launching the ad-hoc-signed app outside this isolated lifecycle check; record them as the documented limitation, not as a silent test pass.
 
 - [ ] **Step 5: Confirm repository completion state**
 
@@ -1654,4 +1680,4 @@ Expected: no unintended tracked changes; each task has a focused Lore commit. If
 
 ## Stop Condition
 
-Stop when automated tests/build/package checks pass, the app demonstrates independent volume and mute for two real sources, failure/quit paths restore native audio, settings survive relaunch, and the local Homebrew Cask completes install/uninstall. Remote GitHub publication, Developer ID signing, and notarization remain explicitly outside this plan until credentials and external-publication authority are available.
+Stop when automated tests/build/package checks pass, the app demonstrates independent volume and mute for two real sources, failure/quit paths restore native audio, settings survive relaunch, and the isolated local Homebrew Cask completes audit/install/upgrade/reinstall/uninstall. Remote GitHub publication, Developer ID signing, and notarization remain explicitly outside this plan until credentials and external-publication authority are available.
