@@ -602,6 +602,18 @@ final class BundleIDMatcherTests: XCTestCase {
         )
     }
 
+    func testMembershipChangeDetectsNewOrRemovedHelpers() {
+        XCTAssertFalse(BundleIDMatcher.membershipChanged(
+            previous: Set([10, 11]), current: Set([11, 10])
+        ))
+        XCTAssertTrue(BundleIDMatcher.membershipChanged(
+            previous: Set([10]), current: Set([10, 11])
+        ))
+        XCTAssertTrue(BundleIDMatcher.membershipChanged(
+            previous: Set([10, 11]), current: Set([10])
+        ))
+    }
+
     func testReconciliationDecisionsUseInjectedProcessCatalog() {
         let changed = SessionMembershipPlanner(catalog: FakeAudioProcessCatalog(processes: [
             10: "com.google.Chrome",
@@ -666,6 +678,13 @@ enum BundleIDMatcher {
                 ? objectID
                 : nil
         })
+    }
+
+    static func membershipChanged(
+        previous: Set<AudioObjectID>,
+        current: Set<AudioObjectID>
+    ) -> Bool {
+        previous != current
     }
 
 }
@@ -811,7 +830,7 @@ swift test --filter BundleIDMatcherTests
 swift test
 ```
 
-Expected: PASS with 10 total tests, including reconciliation decisions driven by the fake process catalog.
+Expected: PASS with 11 total tests, including reconciliation decisions driven by the fake process catalog.
 
 - [x] **Step 7: Commit with Lore trailers**
 
@@ -859,7 +878,7 @@ final class AudioSampleMathTests: XCTestCase {
         XCTAssertEqual(clampAudioSample(0.4), 0.4)
     }
 
-    func testRenderReadinessWaitsForPrimeAndSignalsUnderrunReset() {
+    func testRenderReadinessWaitsUntilTargetFillBeforePriming() {
         XCTAssertEqual(
             renderReadiness(isPrimed: false, available: 99, targetFill: 100, cursor: 0),
             .waitForPrime
@@ -868,9 +887,16 @@ final class AudioSampleMathTests: XCTestCase {
             renderReadiness(isPrimed: false, available: 100, targetFill: 100, cursor: 0),
             .render
         )
+    }
+
+    func testRenderReadinessSignalsUnderrunWhenInterpolationNeedsMoreFrames() {
         XCTAssertEqual(
             renderReadiness(isPrimed: true, available: 2, targetFill: 100, cursor: 0),
             .underrun
+        )
+        XCTAssertEqual(
+            renderReadiness(isPrimed: true, available: 3, targetFill: 100, cursor: 0),
+            .render
         )
     }
 }
@@ -989,7 +1015,7 @@ swift test
 swift build -c release --arch arm64 --arch x86_64
 ```
 
-Expected: all 15 tests PASS and the universal release build succeeds.
+Expected: all 17 tests PASS and the universal release build succeeds.
 
 - [x] **Step 6: Commit with Lore trailers**
 
@@ -1099,7 +1125,7 @@ Run:
 swift test
 ```
 
-Expected: PASS with 18 total tests.
+Expected: PASS with 20 total tests.
 
 - [x] **Step 4: Commit the behavior lock**
 
@@ -1233,7 +1259,7 @@ swift test
 swift build -c release --arch arm64 --arch x86_64
 ```
 
-Expected: all commands PASS with 19 total tests.
+Expected: all commands PASS with 21 total tests.
 
 - [x] **Step 7: Commit with Lore trailers**
 
@@ -1281,10 +1307,14 @@ test -f "$TMP/dist/Casks/soundmix.rb"
 grep -F 'version "0.1.0"' "$TMP/dist/Casks/soundmix.rb"
 grep -F 'app "SoundMix.app"' "$TMP/dist/Casks/soundmix.rb"
 grep -F 'url "file://' "$TMP/dist/Casks/soundmix.rb"
+grep -F '#{version}' "$TMP/dist/Casks/soundmix.rb"
 
 cp "$TMP/dist/SoundMix-0.1.0.zip" "$TMP/first.zip"
 DIST_DIR="$TMP/dist" "$ROOT/scripts/package-release.sh" 0.1.0 "$FAKE_APP"
 cmp "$TMP/first.zip" "$TMP/dist/SoundMix-0.1.0.zip"
+
+grep -F 'desc "Per-application volume and mute controls"' "$TMP/dist/Casks/soundmix.rb"
+grep -F 'depends_on macos: :sonoma' "$TMP/dist/Casks/soundmix.rb"
 ```
 
 - [x] **Step 2: Run the packaging test and universal-app assertion**
@@ -1354,7 +1384,7 @@ HOMEPAGE="${SOUNDMIX_HOMEPAGE:-https://github.com/janek-moon/soundmix}"
 test -d "$APP_PATH"
 mkdir -p "$DIST_DIR" "$CASK_DIR"
 rm -f "$ARCHIVE" "$ARCHIVE.sha256"
-ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ARCHIVE"
+(cd "$(dirname "$APP_PATH")" && zip -rqX "$ARCHIVE" "$(basename "$APP_PATH")")
 
 SHA256="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
 printf '%s  %s\n' "$SHA256" "$ARCHIVE_NAME" > "$ARCHIVE.sha256"
@@ -1362,7 +1392,7 @@ printf '%s  %s\n' "$SHA256" "$ARCHIVE_NAME" > "$ARCHIVE.sha256"
 if [[ -n "${SOUNDMIX_RELEASE_URL:-}" ]]; then
     RELEASE_URL="$SOUNDMIX_RELEASE_URL"
 else
-    RELEASE_URL="file://$ARCHIVE"
+    RELEASE_URL="file://$DIST_DIR/SoundMix-#{version}.zip"
 fi
 
 printf '%s\n' \
@@ -1372,10 +1402,10 @@ printf '%s\n' \
     '' \
     "  url \"$RELEASE_URL\"" \
     '  name "SoundMix"' \
-    '  desc "Per-application volume and mute controls for macOS"' \
+    '  desc "Per-application volume and mute controls"' \
     "  homepage \"$HOMEPAGE\"" \
     '' \
-    '  depends_on macos: ">= :sonoma"' \
+    '  depends_on macos: :sonoma' \
     '' \
     '  app "SoundMix.app"' \
     '' \
@@ -1416,7 +1446,7 @@ codesign --verify --deep --strict --verbose=2 build/SoundMix.app
 plutil -lint build/SoundMix.app/Contents/Info.plist
 lipo -archs build/SoundMix.app/Contents/MacOS/SoundMix
 mkdir -p .homebrew-cache .homebrew-tmp
-HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" brew style --cask dist/Casks/soundmix.rb
+HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" brew style dist/Casks/soundmix.rb
 ```
 
 Expected: package test PASS; app signature and plist PASS; `lipo` reports both `arm64` and `x86_64`; Cask style PASS.
@@ -1608,7 +1638,7 @@ bash Tests/Packaging/package_release_test.sh
 ./scripts/package-release.sh 0.1.0
 mkdir -p .homebrew-cache .homebrew-tmp
 HOMEBREW_CACHE="$PWD/.homebrew-cache" HOMEBREW_TEMP="$PWD/.homebrew-tmp" \
-    brew style --cask dist/Casks/soundmix.rb
+    brew style dist/Casks/soundmix.rb
 ```
 
 Expected: every command exits 0.
@@ -1680,12 +1710,12 @@ Expected: no unintended tracked changes; each task has a focused Lore commit. If
 
 ## Execution Notes (2026-07-10)
 
-- Executed on `master`, commits `ed8c0e8..f55184c`, on top of baseline `3ed1d30` (+ README commit `fc22b3d`). Plan revisions and three packaging/bundle assets (`package_release_test.sh` hardening, `local_cask_install_test.sh`, `build_bundle_test.sh`, `build.sh` notice embedding, cask `#{version}` url) were contributed live by the planning session and folded into the task commits.
+- Executed on `master`, commits `ed8c0e8..b42a2e8`, on top of baseline `3ed1d30` (+ README commit `fc22b3d`). Plan revisions, packaging/bundle assets (`package_release_test.sh` hardening, `local_cask_install_test.sh`, `build_bundle_test.sh`, `build.sh` notice embedding, cask `#{version}` url), and explicit render-readiness coverage were contributed live by the planning session and folded into focused commits.
 - **Plan gap filled:** Task 3's tests reference `SessionMembershipPlanner` and `AudioProcessCataloging`, which no implementation step defined. Both live in `Sources/SoundMix/BundleIDMatcher.swift` following the API the tests specify; `VolumeEngine.reconcile()` consumes the planner through a live `SystemAudioProcessCatalog`.
 - **Archive format deviation:** `ditto -c -k` embeds access times, so repeated runs produced different bytes and failed the determinism check; switched to `zip -rqX`.
 - **Cask style:** `brew style` autocorrect requires `depends_on macos: :sonoma` (symbol form) and a platform-free `desc`; empirically verified on macOS 26 that the symbol form still allows newer macOS installs.
 - **Extra fix beyond plan scope:** duplicate rows for multiple instances of the same app (user-reported) collapsed to one row in `AppAudioMonitor` (commit `63384d0`).
-- **Task 9 Step 3 (manual audio matrix) remains for the human operator** — automated coverage ends at unit (19 green, warnings-as-errors), packaging (determinism + brew style), bundle-content, signature (`--deep --strict`), universal-arch, checksum, isolated cask lifecycle (audit --strict / install --require-sha / upgrade / reinstall / uninstall / untap), and a 3-second launch smoke test.
+- **Task 9 Step 3 (manual audio matrix) remains for the human operator** — automated coverage ends at unit (21 green, warnings-as-errors), packaging (determinism + brew style), bundle-content, signature (`--deep --strict`), universal-arch, checksum, isolated cask lifecycle (audit --strict / install --require-sha / upgrade / reinstall / uninstall / untap), and a 3-second launch smoke test.
 
 ## Stop Condition
 
