@@ -47,19 +47,6 @@ final class RenderContext: @unchecked Sendable {
     }
 }
 
-/// 4-point Catmull-Rom interpolation. At `t == 0` it returns `p1` exactly, so
-/// integer-aligned reads are bit-perfect; for fractional positions it preserves
-/// far more high frequency than linear interpolation (no audible dulling).
-@inline(__always)
-private func catmullRom(_ p0: Float, _ p1: Float, _ p2: Float, _ p3: Float, _ t: Float) -> Float {
-    let t2 = t * t
-    let t3 = t2 * t
-    return 0.5 * (2 * p1
-        + (-p0 + p2) * t
-        + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
-        + (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
-}
-
 private let soundMixRenderCallback: AURenderCallback = { inRefCon, _, _, _, inNumberFrames, ioData in
     guard let ioData else { return noErr }
     let ctx = Unmanaged<RenderContext>.fromOpaque(inRefCon).takeUnretainedValue()
@@ -97,13 +84,11 @@ private let soundMixRenderCallback: AURenderCallback = { inRefCon, _, _, _, inNu
     // matching device rate `increment` is then exactly 1.0, so reads are
     // integer-aligned and playback is bit-perfect; the resampler only engages
     // when the tap and device clocks genuinely drift apart.
-    let fillError = Double(available - ctx.targetFill)
-    let correction: Double
-    if abs(fillError) <= Double(ctx.targetFill) / 2 {
-        correction = 1.0
-    } else {
-        correction = 1.0 + max(-0.005, min(0.005, fillError * ctx.driftKp))
-    }
+    let correction = driftCorrection(
+        available: available,
+        targetFill: ctx.targetFill,
+        driftKp: ctx.driftKp
+    )
     let increment = ctx.nominalRatio * correction
 
     let readBase = indices[1]
@@ -127,12 +112,17 @@ private let soundMixRenderCallback: AURenderCallback = { inRefCon, _, _, _, inNu
         let i0i = Int((readBase &+ UInt64(i0)) & UInt64(mask))
         let ip1 = Int((readBase &+ UInt64(i0 + 1)) & UInt64(mask))
         let ip2 = Int((readBase &+ UInt64(i0 + 2)) & UInt64(mask))
-        let l = catmullRom(storage[im1 * 2], storage[i0i * 2], storage[ip1 * 2], storage[ip2 * 2], t)
-        let r = catmullRom(storage[im1 * 2 + 1], storage[i0i * 2 + 1], storage[ip1 * 2 + 1], storage[ip2 * 2 + 1], t)
+        let l = catmullRomSample(
+            storage[im1 * 2], storage[i0i * 2], storage[ip1 * 2], storage[ip2 * 2], t: t
+        )
+        let r = catmullRomSample(
+            storage[im1 * 2 + 1], storage[i0i * 2 + 1],
+            storage[ip1 * 2 + 1], storage[ip2 * 2 + 1], t: t
+        )
 
-        gain += (targetGain - gain) * coef
-        let lg = l * gain
-        let rg = r * gain
+        gain = smoothedGain(current: gain, target: targetGain, coefficient: coef)
+        let lg = clampAudioSample(l * gain)
+        let rg = clampAudioSample(r * gain)
 
         if channels == 1 {
             abl[0].mData!.assumingMemoryBound(to: Float.self)[frame] = (lg + rg) * 0.5
