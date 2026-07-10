@@ -1,0 +1,247 @@
+// Adapted from Fabar (https://github.com/gigaptera/fabar), MIT License,
+// Copyright (c) 2024-2026 Gigaptera.
+import AppKit
+import CoreAudio
+import Foundation
+import OSLog
+
+/// Applies per-app gain only when an app differs from the native 100% path.
+/// An app left at 100% (and never attenuated) is never tapped, so it stays on
+/// the native audio path untouched.
+@MainActor
+final class VolumeEngine {
+    private final class Session {
+        let tap: ProcessTap
+        let reader: TapReader
+        let output: HALOutputUnit
+        var gain: Float
+
+        init(tap: ProcessTap, reader: TapReader, output: HALOutputUnit, gain: Float) {
+            self.tap = tap
+            self.reader = reader
+            self.output = output
+            self.gain = gain
+        }
+    }
+
+    /// Invoked when a process tap could not be created. The overwhelmingly
+    /// common cause is the user having denied the audio-recording permission,
+    /// so the UI uses this to surface a permission hint.
+    var onTapCreationFailed: (() -> Void)?
+
+    /// Invoked when a process tap is created successfully, so the UI can clear
+    /// a previously shown permission hint once access is granted.
+    var onTapCreationSucceeded: (() -> Void)?
+
+    private var sessions: [String: Session] = [:]
+    private var rebuildTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
+    private var terminationObserver: NSObjectProtocol?
+    private let logger = Logger(subsystem: "dev.eunho.soundmix", category: "audio")
+
+    init() {
+        destroyOrphanedAggregateDevices()
+        observeOutputDeviceChanges()
+        observeWake()
+        observeTermination()
+    }
+
+    /// Sets the effective gain (mute folded in by the caller: muted == 0) for
+    /// one app, creating a tap session on first attenuation.
+    func setGain(_ gain: Float, for bundleID: String) {
+        // Once a session exists it is kept alive for the app's lifetime, even at
+        // 100% (gain 1.0 is a transparent pass-through). This way the only
+        // switch transient the user ever hears is the first attenuation: after
+        // that, re-crossing 100% and any further change is a plain gain ramp on
+        // an already-running tap.
+        if let session = sessions[bundleID] {
+            session.output.setGain(gain)
+            session.gain = gain
+            return
+        }
+
+        // Never attenuated yet and currently at neutral: leave it on the native
+        // path rather than spinning up a tap that would do nothing.
+        if abs(gain - 1.0) < 0.001 {
+            return
+        }
+
+        do {
+            try startSession(for: bundleID, gain: gain)
+        } catch {
+            logger.error(
+                "Tap failed for \(bundleID, privacy: .public): \(String(describing: error))"
+            )
+        }
+    }
+
+    /// Releases sessions whose app has quit. A merely paused app keeps its
+    /// audio process objects, so its tap is left intact.
+    func reconcile() {
+        let liveBundleIDs = Set(
+            ((try? AudioObjectID.audioProcessList()) ?? []).compactMap(\.processBundleID)
+        )
+        for bundleID in Array(sessions.keys) {
+            let alive = liveBundleIDs.contains {
+                $0 == bundleID || $0.hasPrefix(bundleID + ".")
+            }
+            if !alive {
+                teardown(bundleID)
+            }
+        }
+    }
+
+    private func startSession(for bundleID: String, gain: Float) throws {
+        let processIDs = try AudioObjectID.audioProcessList()
+            .filter { object in
+                guard let processBundleID = object.processBundleID else { return false }
+                return processBundleID == bundleID
+                    || processBundleID.hasPrefix(bundleID + ".")
+            }
+        // For browsers this collects *all* tabs + renderers + helpers into a
+        // single tap; per-tab volume is out of scope.
+        guard !processIDs.isEmpty else {
+            logger.info("No audio process for \(bundleID, privacy: .public)")
+            return
+        }
+
+        let tap: ProcessTap
+        do {
+            tap = try ProcessTap(processObjectIDs: processIDs)
+        } catch {
+            onTapCreationFailed?()
+            throw error
+        }
+        var reader: TapReader?
+        var output: HALOutputUnit?
+        do {
+            // Always route to the current system default output device. The
+            // device is driven by its own HAL output unit (not nested in an
+            // aggregate), so USB / Thunderbolt / Multi-Output devices work.
+            let deviceID = try AudioObjectID.defaultOutputDevice()
+            let ring = AudioRingBuffer()
+            let newReader = try TapReader(tap: tap, ring: ring)
+            reader = newReader
+            let newOutput = try HALOutputUnit(
+                deviceID: deviceID, ring: ring, tapSampleRate: newReader.sampleRate, gain: gain
+            )
+            output = newOutput
+            try newReader.start()
+            try newOutput.start()
+            sessions[bundleID] = Session(tap: tap, reader: newReader, output: newOutput, gain: gain)
+            onTapCreationSucceeded?()
+        } catch {
+            // Tear down partially constructed pieces in reverse order: the
+            // aggregate IOProc must be stopped before the ring buffer is
+            // released — a started reader writing into a freed ring is a
+            // use-after-free on the realtime thread.
+            output?.stop()
+            reader?.stop()
+            tap.destroy()
+            throw error
+        }
+    }
+
+    private func teardown(_ bundleID: String) {
+        guard let session = sessions.removeValue(forKey: bundleID) else { return }
+        session.output.stop()
+        session.reader.stop()
+        session.tap.destroy()
+    }
+
+    /// Releases every tap so tapped apps are un-muted cleanly on app quit,
+    /// rather than relying on the OS reclaiming the taps after the process
+    /// exits.
+    private func teardownAll() {
+        for bundleID in Array(sessions.keys) {
+            teardown(bundleID)
+        }
+    }
+
+    private func observeTermination() {
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            // willTerminate is delivered synchronously on the main thread;
+            // tear down inline so it completes before the process exits.
+            MainActor.assumeIsolated {
+                self?.teardownAll()
+            }
+        }
+    }
+
+    private func destroyOrphanedAggregateDevices() {
+        guard let devices = try? AudioObjectID.allDevices() else { return }
+        var count = 0
+        for device in devices where device.name == TapReader.deviceName {
+            if AudioHardwareDestroyAggregateDevice(device) == noErr {
+                count += 1
+            }
+        }
+        if count > 0 {
+            logger.info("Cleaned up \(count) orphaned aggregate device(s)")
+        }
+    }
+
+    // MARK: - Output device / wake recovery
+
+    private func observeOutputDeviceChanges() {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        // CoreAudio invokes the listener on an arbitrary HAL thread; pin
+        // delivery to the main queue so this MainActor-isolated closure does not
+        // trip the Swift runtime's executor-isolation check (which traps).
+        AudioObjectAddPropertyListenerBlock(.system, &address, .main) { [weak self] _, _ in
+            Task { @MainActor in self?.scheduleRebuild() }
+        }
+    }
+
+    private func observeWake() {
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor in self?.scheduleRebuild() }
+        }
+    }
+
+    /// Coalesces rapid device/wake events into a single rebuild.
+    private func scheduleRebuild() {
+        rebuildTask?.cancel()
+        rebuildTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.rebuildAll()
+        }
+    }
+
+    /// Recreates every active tap against the current output device. Used after
+    /// the default output device changes or the machine wakes from sleep,
+    /// where existing taps and aggregate devices may be stale.
+    private func rebuildAll() {
+        let gains = sessions.mapValues { $0.gain }
+        guard !gains.isEmpty else { return }
+
+        for bundleID in gains.keys {
+            teardown(bundleID)
+        }
+        // Recreate every session, including those held at neutral, so the
+        // keep-alive guarantee survives an output-device change.
+        for (bundleID, gain) in gains {
+            do {
+                try startSession(for: bundleID, gain: gain)
+            } catch {
+                logger.error(
+                    "Rebuild failed for \(bundleID, privacy: .public): \(String(describing: error))"
+                )
+            }
+        }
+        logger.info("Rebuilt \(gains.count) tap session(s)")
+    }
+}
