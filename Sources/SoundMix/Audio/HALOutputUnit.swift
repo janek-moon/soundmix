@@ -68,14 +68,19 @@ private let soundMixRenderCallback: AURenderCallback = { inRefCon, _, _, _, inNu
     // dropout). The tap delivers audio in bursts; without a cushion the greedy
     // consumer drains the ring to empty every callback and underruns
     // continuously. Output silence until `targetFill` frames are buffered.
-    if !ctx.primed {
-        if available < ctx.targetFill {
-            for ch in 0..<channels {
-                let buffer = abl[ch].mData!.assumingMemoryBound(to: Float.self)
-                for frame in 0..<outFrames { buffer[frame] = 0 }
-            }
-            return noErr
+    if renderReadiness(
+        isPrimed: ctx.primed,
+        available: available,
+        targetFill: ctx.targetFill,
+        cursor: ctx.phase
+    ) == .waitForPrime {
+        for ch in 0..<channels {
+            let buffer = abl[ch].mData!.assumingMemoryBound(to: Float.self)
+            for frame in 0..<outFrames { buffer[frame] = 0 }
         }
+        return noErr
+    }
+    if !ctx.primed {
         ctx.primed = true
     }
 
@@ -102,11 +107,16 @@ private let soundMixRenderCallback: AURenderCallback = { inRefCon, _, _, _, inNu
 
     var frame = 0
     while frame < outFrames {
-        let i0 = Int(cursor)
-        if i0 + 2 >= available {           // need 4 points; underrun otherwise
+        if renderReadiness(
+            isPrimed: true,
+            available: available,
+            targetFill: ctx.targetFill,
+            cursor: cursor
+        ) == .underrun {
             ctx.primed = false             // rebuild the cushion before resuming
             break
         }
+        let i0 = Int(cursor)
         let t = Float(cursor - Double(i0))
         let im1 = Int((readBase &+ UInt64(bitPattern: Int64(i0 - 1))) & UInt64(mask))
         let i0i = Int((readBase &+ UInt64(i0)) & UInt64(mask))

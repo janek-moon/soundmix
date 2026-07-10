@@ -3,6 +3,27 @@ import Foundation
 // Pure render-callback math, kept as free functions so the realtime path
 // never touches Swift reference counting and each piece is unit-testable.
 
+enum RenderReadiness: Equatable {
+    case waitForPrime
+    case render
+    case underrun
+}
+
+/// Decides whether the callback should keep buffering, render, or reset its
+/// primed state because four-point interpolation has run out of input.
+@inline(__always)
+func renderReadiness(
+    isPrimed: Bool,
+    available: Int,
+    targetFill: Int,
+    cursor: Double
+) -> RenderReadiness {
+    if !isPrimed {
+        return available < targetFill ? .waitForPrime : .render
+    }
+    return Int(cursor) + 2 >= available ? .underrun : .render
+}
+
 /// 4-point Catmull-Rom interpolation. At `t == 0` it returns `p1` exactly, so
 /// integer-aligned reads are bit-perfect; for fractional positions it
 /// preserves far more high frequency than linear interpolation.

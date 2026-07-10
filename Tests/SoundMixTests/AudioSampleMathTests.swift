@@ -22,4 +22,26 @@ final class AudioSampleMathTests: XCTestCase {
         XCTAssertEqual(clampAudioSample(-1.2), -1.0)
         XCTAssertEqual(clampAudioSample(0.4), 0.4)
     }
+
+    func testRenderReadinessWaitsUntilTargetFillBeforePriming() {
+        XCTAssertEqual(
+            renderReadiness(isPrimed: false, available: 99, targetFill: 100, cursor: 0),
+            .waitForPrime
+        )
+        XCTAssertEqual(
+            renderReadiness(isPrimed: false, available: 100, targetFill: 100, cursor: 0),
+            .render
+        )
+    }
+
+    func testRenderReadinessSignalsUnderrunWhenInterpolationNeedsMoreFrames() {
+        XCTAssertEqual(
+            renderReadiness(isPrimed: true, available: 2, targetFill: 100, cursor: 0),
+            .underrun
+        )
+        XCTAssertEqual(
+            renderReadiness(isPrimed: true, available: 3, targetFill: 100, cursor: 0),
+            .render
+        )
+    }
 }
