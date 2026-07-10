@@ -95,13 +95,19 @@ final class AppAudioMonitor: AudioAppMonitoring {
                 .filter { !$0.isEmpty }
         )
 
+        // Two running instances of the same app (e.g. Chrome launched twice)
+        // share one bundle ID, one settings entry, and one tap session, so
+        // they must collapse into a single row — duplicate rows would also
+        // give SwiftUI's ForEach duplicate IDs.
+        var seenBundleIDs = Set<String>()
         var detectedApps = workspace.runningApplications
             .filter { $0.activationPolicy == .regular }
             .compactMap { app -> DetectedAudioApp? in
                 guard
                     let bundleIdentifier = app.bundleIdentifier,
                     bundleIdentifier != Self.ownBundleID,
-                    BundleIDMatcher.ownsAny(bundleIdentifier, in: openBundleIDs)
+                    BundleIDMatcher.ownsAny(bundleIdentifier, in: openBundleIDs),
+                    seenBundleIDs.insert(bundleIdentifier).inserted
                 else {
                     return nil
                 }
