@@ -14,11 +14,18 @@ struct DetectedAudioApp: Hashable, Sendable, Identifiable {
     var id: String { bundleIdentifier }
 }
 
+/// Narrow monitor surface the mixer model depends on, faked in unit tests.
+@MainActor
+protocol AudioAppMonitoring: AnyObject {
+    var onChange: (([DetectedAudioApp]) -> Void)? { get set }
+    func start()
+}
+
 /// Watches the HAL process list plus app launch/termination and reports the
 /// set of regular apps that currently hold an audio client, flagged with
 /// whether they are producing output right now.
 @MainActor
-final class AppAudioMonitor {
+final class AppAudioMonitor: AudioAppMonitoring {
     static let systemSoundsBundleID = "systemsoundserverd"
     static let systemSoundsName = "System Sounds"
 

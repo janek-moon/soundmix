@@ -3,25 +3,43 @@ import Foundation
 import SwiftUI
 
 /// UI-facing state for the mixer panel: the list of audio apps plus each app's
-/// volume/mute, wired to the tap engine underneath.
+/// volume/mute, restored from and persisted to the injected store, and wired
+/// to the tap engine underneath.
 @MainActor
 final class MixerModel: ObservableObject {
     @Published private(set) var apps: [DetectedAudioApp] = []
-    @Published private(set) var volumes: [String: Double] = [:]
-    @Published private(set) var mutedApps: Set<String> = []
+    @Published private(set) var volumes: [String: Double]
+    @Published private(set) var mutedApps: Set<String>
     @Published var showPermissionHint = false
 
-    private let engine = VolumeEngine()
-    private let monitor = AppAudioMonitor()
+    private let engine: any VolumeControlling
+    private let monitor: any AudioAppMonitoring
+    private let store: any AppVolumeStoring
+    private var settings: [String: AppVolumeSettings]
 
-    init() {
-        engine.onTapCreationFailed = { [weak self] in
+    init(
+        engine: (any VolumeControlling)? = nil,
+        monitor: (any AudioAppMonitoring)? = nil,
+        store: any AppVolumeStoring = AppVolumeStore()
+    ) {
+        let resolvedEngine = engine ?? VolumeEngine()
+        let resolvedMonitor = monitor ?? AppAudioMonitor()
+        let restored = store.load()
+
+        self.engine = resolvedEngine
+        self.monitor = resolvedMonitor
+        self.store = store
+        self.settings = restored
+        self.volumes = restored.mapValues(\.volume)
+        self.mutedApps = Set(restored.compactMap { key, value in value.isMuted ? key : nil })
+
+        resolvedEngine.onTapCreationFailed = { [weak self] in
             self?.showPermissionHint = true
         }
-        engine.onTapCreationSucceeded = { [weak self] in
+        resolvedEngine.onTapCreationSucceeded = { [weak self] in
             self?.showPermissionHint = false
         }
-        monitor.onChange = { [weak self] detected in
+        resolvedMonitor.onChange = { [weak self] detected in
             guard let self else { return }
             self.apps = detected
             self.engine.reconcile()
@@ -37,7 +55,7 @@ final class MixerModel: ObservableObject {
                 }
             }
         }
-        monitor.start()
+        resolvedMonitor.start()
     }
 
     func volume(for bundleID: String) -> Double {
@@ -49,7 +67,13 @@ final class MixerModel: ObservableObject {
     }
 
     func setVolume(_ volume: Double, for bundleID: String) {
-        volumes[bundleID] = min(max(volume, 0), 1)
+        let clamped = min(max(volume, 0), 1)
+        volumes[bundleID] = clamped
+        settings[bundleID] = AppVolumeSettings(
+            volume: clamped,
+            isMuted: mutedApps.contains(bundleID)
+        )
+        store.save(settings)
         applyGain(for: bundleID)
     }
 
@@ -59,6 +83,11 @@ final class MixerModel: ObservableObject {
         } else {
             mutedApps.insert(bundleID)
         }
+        settings[bundleID] = AppVolumeSettings(
+            volume: volume(for: bundleID),
+            isMuted: mutedApps.contains(bundleID)
+        )
+        store.save(settings)
         applyGain(for: bundleID)
     }
 

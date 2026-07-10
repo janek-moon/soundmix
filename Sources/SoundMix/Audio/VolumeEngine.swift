@@ -5,11 +5,21 @@ import CoreAudio
 import Foundation
 import OSLog
 
+/// Narrow engine surface the mixer model depends on, faked in unit tests so
+/// model logic is testable without constructing Core Audio objects.
+@MainActor
+protocol VolumeControlling: AnyObject {
+    var onTapCreationFailed: (() -> Void)? { get set }
+    var onTapCreationSucceeded: (() -> Void)? { get set }
+    func setGain(_ gain: Float, for bundleID: String)
+    func reconcile()
+}
+
 /// Applies per-app gain only when an app differs from the native 100% path.
 /// An app left at 100% (and never attenuated) is never tapped, so it stays on
 /// the native audio path untouched.
 @MainActor
-final class VolumeEngine {
+final class VolumeEngine: VolumeControlling {
     private final class Session {
         let tap: ProcessTap
         let reader: TapReader
