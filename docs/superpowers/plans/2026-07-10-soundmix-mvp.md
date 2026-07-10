@@ -12,7 +12,7 @@
 
 ## Baseline Evidence
 
-- Repository baseline: `fc22b3d` (prototype `3ed1d30` plus the user-authored README coverage guide), with only this plan untracked when the baseline was refreshed.
+- Repository baseline: `ca95941` (prototype `b30b18d` plus the user-authored README coverage guide), with only this plan untracked when the baseline was refreshed.
 - `swift test` compiles the executable target but exits with `error: no tests found`.
 - `./build.sh` produces an ad-hoc-signed `build/SoundMix.app`.
 - `codesign --verify --deep --strict build/SoundMix.app` passes.
@@ -1524,7 +1524,7 @@ git commit -m 'Make the MVP installable as one universal app' -m $'Constraint: I
 
 - [x] **Step 1: Update README build, install, privacy, and limitations**
 
-Merge these exact user-facing facts into the current README. Preserve the user-authored usage instructions, source-coverage table, Core Audio explanation, and credits already present at baseline `fc22b3d`:
+Merge these exact user-facing facts into the current README. Preserve the user-authored usage instructions, source-coverage table, Core Audio explanation, and credits already present at baseline `ca95941`:
 
 ````markdown
 ## 빌드 및 설치
@@ -1710,11 +1710,11 @@ Expected: no unintended tracked changes; each task has a focused Lore commit. If
 
 ## Execution Notes (2026-07-10)
 
-- Executed on `master`, commits `ed8c0e8..b42a2e8`, on top of baseline `3ed1d30` (+ README commit `fc22b3d`). Plan revisions, packaging/bundle assets (`package_release_test.sh` hardening, `local_cask_install_test.sh`, `build_bundle_test.sh`, `build.sh` notice embedding, cask `#{version}` url), and explicit render-readiness coverage were contributed live by the planning session and folded into focused commits.
+- Executed on `master`, commits `8db79e6..e3417ed`, on top of baseline `b30b18d` (+ README commit `ca95941`). Plan revisions, packaging/bundle assets (`package_release_test.sh` hardening, `local_cask_install_test.sh`, `build_bundle_test.sh`, `build.sh` notice embedding, cask `#{version}` url), and explicit render-readiness coverage were contributed live by the planning session and folded into focused commits.
 - **Plan gap filled:** Task 3's tests reference `SessionMembershipPlanner` and `AudioProcessCataloging`, which no implementation step defined. Both live in `Sources/SoundMix/BundleIDMatcher.swift` following the API the tests specify; `VolumeEngine.reconcile()` consumes the planner through a live `SystemAudioProcessCatalog`.
 - **Archive format deviation:** `ditto -c -k` embeds access times, so repeated runs produced different bytes and failed the determinism check; switched to `zip -rqX`.
 - **Cask style:** `brew style` autocorrect requires `depends_on macos: :sonoma` (symbol form) and a platform-free `desc`; empirically verified on macOS 26 that the symbol form still allows newer macOS installs.
-- **Extra fix beyond plan scope:** duplicate rows for multiple instances of the same app (user-reported) collapsed to one row in `AppAudioMonitor` (commit `63384d0`).
+- **Extra fix beyond plan scope:** duplicate rows for multiple instances of the same app (user-reported) collapsed to one row in `AppAudioMonitor` (commit `6f208dd`).
 - **Task 9 Step 3 (manual audio matrix) remains for the human operator** — automated coverage ends at unit (21 green, warnings-as-errors), packaging (determinism + brew style), bundle-content, signature (`--deep --strict`), universal-arch, checksum, isolated cask lifecycle (audit --strict / install --require-sha / upgrade / reinstall / uninstall / untap), and a 3-second launch smoke test.
 
 ## Stop Condition
