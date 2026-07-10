@@ -25,7 +25,7 @@ printf '%s  %s\n' "$SHA256" "$ARCHIVE_NAME" > "$ARCHIVE.sha256"
 if [[ -n "${SOUNDMIX_RELEASE_URL:-}" ]]; then
     RELEASE_URL="$SOUNDMIX_RELEASE_URL"
 else
-    RELEASE_URL="file://$ARCHIVE"
+    RELEASE_URL="file://$DIST_DIR/SoundMix-#{version}.zip"
 fi
 
 printf '%s\n' \

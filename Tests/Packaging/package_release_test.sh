@@ -21,6 +21,7 @@ test -f "$TMP/dist/Casks/soundmix.rb"
 grep -F 'version "0.1.0"' "$TMP/dist/Casks/soundmix.rb"
 grep -F 'app "SoundMix.app"' "$TMP/dist/Casks/soundmix.rb"
 grep -F 'url "file://' "$TMP/dist/Casks/soundmix.rb"
+grep -F '#{version}' "$TMP/dist/Casks/soundmix.rb"
 
 cp "$TMP/dist/SoundMix-0.1.0.zip" "$TMP/first.zip"
 DIST_DIR="$TMP/dist" "$ROOT/scripts/package-release.sh" 0.1.0 "$FAKE_APP"
