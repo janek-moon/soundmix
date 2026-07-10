@@ -25,12 +25,20 @@ final class VolumeEngine: VolumeControlling {
         let reader: TapReader
         let output: HALOutputUnit
         var gain: Float
+        let processObjectIDs: Set<AudioObjectID>
 
-        init(tap: ProcessTap, reader: TapReader, output: HALOutputUnit, gain: Float) {
+        init(
+            tap: ProcessTap,
+            reader: TapReader,
+            output: HALOutputUnit,
+            gain: Float,
+            processObjectIDs: Set<AudioObjectID>
+        ) {
             self.tap = tap
             self.reader = reader
             self.output = output
             self.gain = gain
+            self.processObjectIDs = processObjectIDs
         }
     }
 
@@ -43,6 +51,7 @@ final class VolumeEngine: VolumeControlling {
     /// a previously shown permission hint once access is granted.
     var onTapCreationSucceeded: (() -> Void)?
 
+    private let catalog: any AudioProcessCataloging = SystemAudioProcessCatalog()
     private var sessions: [String: Session] = [:]
     private var rebuildTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
@@ -76,8 +85,13 @@ final class VolumeEngine: VolumeControlling {
             return
         }
 
+        let currentIDs = BundleIDMatcher.objectIDs(for: bundleID, in: catalog.bundleIDsByObjectID())
+        guard !currentIDs.isEmpty else {
+            logger.info("No audio process for \(bundleID, privacy: .public)")
+            return
+        }
         do {
-            try startSession(for: bundleID, gain: gain)
+            try startSession(for: bundleID, gain: gain, processObjectIDs: currentIDs)
         } catch {
             logger.error(
                 "Tap failed for \(bundleID, privacy: .public): \(String(describing: error))"
@@ -85,39 +99,43 @@ final class VolumeEngine: VolumeControlling {
         }
     }
 
-    /// Releases sessions whose app has quit. A merely paused app keeps its
-    /// audio process objects, so its tap is left intact.
+    /// Reconciles sessions against the live HAL process list: releases
+    /// sessions whose app has quit, and rebuilds sessions whose helper
+    /// membership changed so audio from newly spawned helpers (e.g. browser
+    /// renderers) stays under the app's volume instead of playing untapped.
     func reconcile() {
-        let liveBundleIDs = Set(
-            ((try? AudioObjectID.audioProcessList()) ?? []).compactMap(\.processBundleID)
-        )
+        let planner = SessionMembershipPlanner(catalog: catalog)
         for bundleID in Array(sessions.keys) {
-            let alive = liveBundleIDs.contains {
-                $0 == bundleID || $0.hasPrefix(bundleID + ".")
-            }
-            if !alive {
+            guard let session = sessions[bundleID] else { continue }
+            switch planner.decision(for: bundleID, previous: session.processObjectIDs) {
+            case .keep:
+                continue
+            case .teardown:
                 teardown(bundleID)
+            case .rebuild(let currentIDs):
+                let gain = session.gain
+                teardown(bundleID)
+                do {
+                    try startSession(for: bundleID, gain: gain, processObjectIDs: currentIDs)
+                } catch {
+                    logger.error(
+                        "Membership rebuild failed for \(bundleID, privacy: .public): \(String(describing: error))"
+                    )
+                }
             }
         }
     }
 
-    private func startSession(for bundleID: String, gain: Float) throws {
-        let processIDs = try AudioObjectID.audioProcessList()
-            .filter { object in
-                guard let processBundleID = object.processBundleID else { return false }
-                return processBundleID == bundleID
-                    || processBundleID.hasPrefix(bundleID + ".")
-            }
-        // For browsers this collects *all* tabs + renderers + helpers into a
-        // single tap; per-tab volume is out of scope.
-        guard !processIDs.isEmpty else {
-            logger.info("No audio process for \(bundleID, privacy: .public)")
-            return
-        }
-
+    private func startSession(
+        for bundleID: String,
+        gain: Float,
+        processObjectIDs: Set<AudioObjectID>
+    ) throws {
+        // For browsers this taps *all* tabs + renderers + helpers as one
+        // session; per-tab volume is out of scope.
         let tap: ProcessTap
         do {
-            tap = try ProcessTap(processObjectIDs: processIDs)
+            tap = try ProcessTap(processObjectIDs: Array(processObjectIDs))
         } catch {
             onTapCreationFailed?()
             throw error
@@ -138,7 +156,13 @@ final class VolumeEngine: VolumeControlling {
             output = newOutput
             try newReader.start()
             try newOutput.start()
-            sessions[bundleID] = Session(tap: tap, reader: newReader, output: newOutput, gain: gain)
+            sessions[bundleID] = Session(
+                tap: tap,
+                reader: newReader,
+                output: newOutput,
+                gain: gain,
+                processObjectIDs: processObjectIDs
+            )
             onTapCreationSucceeded?()
         } catch {
             // Tear down partially constructed pieces in reverse order: the
@@ -242,10 +266,14 @@ final class VolumeEngine: VolumeControlling {
             teardown(bundleID)
         }
         // Recreate every session, including those held at neutral, so the
-        // keep-alive guarantee survives an output-device change.
+        // keep-alive guarantee survives an output-device change. Membership is
+        // recomputed because helpers may have changed while the device did.
+        let mapped = catalog.bundleIDsByObjectID()
         for (bundleID, gain) in gains {
+            let currentIDs = BundleIDMatcher.objectIDs(for: bundleID, in: mapped)
+            guard !currentIDs.isEmpty else { continue }
             do {
-                try startSession(for: bundleID, gain: gain)
+                try startSession(for: bundleID, gain: gain, processObjectIDs: currentIDs)
             } catch {
                 logger.error(
                     "Rebuild failed for \(bundleID, privacy: .public): \(String(describing: error))"

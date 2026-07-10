@@ -101,14 +101,14 @@ final class AppAudioMonitor: AudioAppMonitoring {
                 guard
                     let bundleIdentifier = app.bundleIdentifier,
                     bundleIdentifier != Self.ownBundleID,
-                    Self.owns(bundleIdentifier, anyOf: openBundleIDs)
+                    BundleIDMatcher.ownsAny(bundleIdentifier, in: openBundleIDs)
                 else {
                     return nil
                 }
                 return DetectedAudioApp(
                     bundleIdentifier: bundleIdentifier,
                     name: app.localizedName ?? bundleIdentifier,
-                    isPlaying: Self.owns(bundleIdentifier, anyOf: playingBundleIDs)
+                    isPlaying: BundleIDMatcher.ownsAny(bundleIdentifier, in: playingBundleIDs)
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -130,12 +130,4 @@ final class AppAudioMonitor: AudioAppMonitoring {
     /// Our own bundle id, excluded from the mixer so SoundMix never lists or
     /// taps itself.
     private static let ownBundleID = Bundle.main.bundleIdentifier
-
-    /// An app owns an audio process if the process belongs to it directly or
-    /// is one of its helper processes (e.g. `com.google.Chrome.helper`).
-    private static func owns(_ bundleIdentifier: String, anyOf processBundleIDs: Set<String>) -> Bool {
-        processBundleIDs.contains {
-            $0 == bundleIdentifier || $0.hasPrefix(bundleIdentifier + ".")
-        }
-    }
 }
